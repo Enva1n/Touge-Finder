@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touge Finder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: night mountain pass, focused tool
+IDEA: a road atlas page lit by headlights
+PICTURE: the map itself, roads glowing by score
+COLOUR and TYPE: asphalt dark, sign yellow accent; Barlow Condensed + Barlow
+LAYOUT: map fills left, ranked list panel right; stacks on phones
+*/
+:root{--bg:#14161b;--panel:#1c1f26;--line:#2c313b;--ink:#eceff4;--mute:#9aa3b2;--sign:#f5c400;--warn:#ff8a3d;--bad:#ff5a5a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:100%}
+#map{height:100%;background:#0d0f13}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel);overflow-y:auto}
+header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+h1{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px;color:var(--sign)}
+.sub{color:var(--mute);font-size:13px;margin:0}
+.ctl{padding:12px 18px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+button{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:0;cursor:pointer}
+#find{background:var(--sign);color:#14161b}
+#find:disabled{opacity:.5;cursor:wait}
+summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.opts{display:grid;gap:8px}
+.opt{display:grid;grid-template-columns:8px minmax(0,1fr);gap:12px;text-align:left;background:#14161b;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:auto;font-weight:400}
+.opt:hover{border-color:var(--mute)}
+.opt i{border-radius:4px}
+.opt b{font:700 19px/1.1 "Barlow Condensed",sans-serif;display:block}
+.opt .d{font-size:13px;color:var(--mute)}
+.opt .n{font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}
+.opt .w{font-size:12px;color:var(--mute);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.basesw{display:flex;background:rgba(20,22,27,.92);border-radius:10px;padding:3px;gap:2px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.basesw button{min-height:36px;padding:0 12px;font:600 13px Barlow,sans-serif;background:transparent;color:#eceff4;border-radius:8px}
+.basesw button.on{background:#f5c400;color:#14161b}
+.leaflet-popup-content a{font:600 14px Barlow,sans-serif}
+.back{background:#2c313b;color:var(--ink);min-height:36px;font-size:14px;justify-self:start;padding:0 12px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--sign);outline-offset:2px}
+label{display:grid;grid-template-columns:110px minmax(0,1fr) 44px;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+label output{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--sign);height:28px}
+#status{font-size:13px;color:var(--mute);min-height:20px}
+#status.err{color:var(--bad)}
+#detail{border-bottom:1px solid var(--line);padding:14px 18px;display:none;gap:10px;background:#181b21}
+#detail.show{display:grid}
+#detail h2{margin:0;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.ends{font-size:13px;color:var(--mute);margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat b{display:block;font:700 20px "Barlow Condensed",sans-serif;white-space:nowrap}
+.stat span{font-size:12px;color:var(--mute)}
+#prof{width:100%;height:70px;display:block}
+.warn{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px}
+.warn li{display:flex;gap:8px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.warn .ok{color:var(--mute)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a,.links button{flex:1 1 30%;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;background:#2c313b;color:var(--ink);text-decoration:none;font:600 14px Barlow,sans-serif;padding:0 10px;white-space:nowrap}
+.note{font-size:12px;color:var(--mute);margin:0}
+#list{list-style:none;margin:0;padding:0}
+#list li{padding:12px 18px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:40px minmax(0,1fr) 52px;gap:10px;align-items:center}
+#list li:hover,#list li.on{background:#262a33}
+.rank{font:700 22px "Barlow Condensed",sans-serif;color:var(--mute)}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{font-size:12px;color:var(--mute)}
+.meta .h{color:var(--warn)}
+.sc{font:700 24px "Barlow Condensed",sans-serif;text-align:right}
+#list li.empty{display:block;color:var(--mute);font-size:14px;cursor:default}
+h3{margin:0;font:700 20px/1.1 "Barlow Condensed",sans-serif}
+.sec{background:#2c313b;color:var(--ink)}
+.sec:disabled{opacity:.45;cursor:not-allowed}
+.sec.picking{background:var(--sign);color:#14161b}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.order{margin:0;padding-left:20px;font-size:14px;display:grid;gap:2px}
+.order .stp{color:#3fd0c9}
+input[type=search]{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#14161b;color:var(--ink);width:100%}
+.results{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.results:empty{display:none}
+.results li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;background:#14161b;border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 10px}
+.results li .t{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results li .s{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results button{min-height:36px;padding:0 10px;font-size:13px;background:#2c313b;color:var(--ink)}
+.vp-pop button{margin-top:6px;min-height:36px;padding:0 12px;background:#3fd0c9;color:#14161b;font-size:13px}
+.leaflet-container{font:13px Barlow,sans-serif}
+@media(max-width:800px){body{grid-template-columns:100%;grid-template-rows:55vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<aside>
+  <header>
+    <h1>Touge Finder</h1>
+    <p class="sub">Pick a start and a loop distance. It finds the best uninterrupted mountain stretches nearby and builds three drives to choose from.</p>
+  </header>
+  <div class="ctl">
+    <input id="q" type="search" placeholder="Search an address or place" autocomplete="off">
+    <ul id="results" class="results"></ul>
+    <div class="row2"><button id="pickStart" class="sec">Start on map</button><button id="pickStop" class="sec">Stop on map</button></div>
+    <div id="startLbl" class="note">Start: map center</div>
+    <ul id="stops" class="results"></ul>
+    <label>Loop distance (mi)<input type="range" id="loopMi" min="20" max="150" step="5" value="60"><output id="loopMio">60</output></label>
+    <button id="find">Find drives</button>
+    <button id="preload" class="sec">Preload map area</button>
+    <div id="status">Searches roads within about 14 mi of the start for a 60 mi loop.</div>
+    <details>
+      <summary>Tune scoring</summary>
+      <div class="ctl" style="padding:10px 0 0;border:0">
+        <label>Corners weight<input type="range" id="wC" min="0" max="2" step="0.1" value="1"><output id="wCo">1.0</output></label>
+        <label>Elevation weight<input type="range" id="wE" min="0" max="2" step="0.1" value="1"><output id="wEo">1.0</output></label>
+        <label>Hazard penalty<input type="range" id="wH" min="0" max="2" step="0.1" value="1"><output id="wHo">1.0</output></label>
+        <label>Min length (mi)<input type="range" id="minL" min="0.5" max="10" step="0.5" value="2"><output id="minLo">2</output></label>
+      </div>
+    </details>
+  </div>
+  <section id="detail"></section>
+  <ul id="list"><li class="empty">No scan yet.</li></ul>
+</aside>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const ELEV = 'https://api.open-meteo.com/v1/elevation';
+const TOP_FOR_ELEV = 30;
+const CURVE_STEP = 20;   // m, resample spacing for curvature
+const ELEV_STEP = 250;   // m, resample spacing for elevation
+const ELEV_MAX_PTS = 40; // per stretch; Open-Meteo bills each point and allows 600 per minute
+const SIGN_SNAP_M = 40;  // hazard signs beside the road snap to it within this distance
+
+// ---------- geometry ----------
+const R_EARTH = 6371000, rad = d => d * Math.PI / 180;
+function toXY(pts){ const k = Math.cos(rad(pts[0][0])); return pts.map(([la,lo]) => [rad(lo)*R_EARTH*k, rad(la)*R_EARTH]); }
+function dist(a,b){ const k = Math.cos(rad(a[0])); return Math.hypot(rad(b[1]-a[1])*R_EARTH*k, rad(b[0]-a[0])*R_EARTH); }
+function polyLen(xy){ let s = 0; for(let i=1;i<xy.length;i++) s += Math.hypot(xy[i][0]-xy[i-1][0], xy[i][1]-xy[i-1][1]); return s; }
+function resample(pts, step){
+  const xy = toXY(pts), out = [pts[0]];
+  let carry = 0;
+  for(let i=1;i<xy.length;i++){
+    const dx = xy[i][0]-xy[i-1][0], dy = xy[i][1]-xy[i-1][1], d = Math.hypot(dx,dy);
+    let t = step - carry;
+    while(t <= d){ const f = t/d; out.push([pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f, pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f]); t += step; }
+    carry = d - (t - step);
+  }
+  out.push(pts[pts.length-1]);
+  return out;
+}
+function circumR(a,b,c){
+  const ab = Math.hypot(b[0]-a[0],b[1]-a[1]), bc = Math.hypot(c[0]-b[0],c[1]-b[1]), ca = Math.hypot(a[0]-c[0],a[1]-c[1]);
+  const cross = Math.abs((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]));
+  return cross < 1e-6 ? Infinity : (ab*bc*ca)/(2*cross);
+}
+// Weighting after Adam Franco's roadcurvature method
+function curveWeight(r){ return r < 30 ? 2 : r < 60 ? 1.6 : r < 100 ? 1.3 : r < 175 ? 1 : 0; }
+function curvature(pts){
+  const xy = toXY(resample(pts, CURVE_STEP));
+  let c = 0, tight = 0;
+  for(let i=1;i<xy.length-1;i++){ const r = circumR(xy[i-1],xy[i],xy[i+1]); c += CURVE_STEP*curveWeight(r); if(r < 60) tight += CURVE_STEP; }
+  return { curve: c, tight };
+}
+
+// ---------- OSM query ----------
+async function fetchOSM(b){
+  const bbox = [b.south, b.west, b.north, b.east].map(v => v.toFixed(5)).join(',');
+  const q = `[out:json][timeout:120];
+way["highway"~"^(primary|secondary|tertiary|unclassified)$"]
+  ["surface"!~"unpaved|gravel|fine_gravel|dirt|ground|compacted|sand|grass|earth|mud"]
+  ["access"!~"private|no"](${bbox})->.r;
+.r out geom qt;
+node(w.r)->.rn;
+(
+  node.rn["highway"~"^(stop|traffic_signals|give_way|crossing)$"];
+  node.rn["traffic_calming"];
+  node.rn["railway"="level_crossing"];
+  node.rn["barrier"];
+  node.rn["ford"];
+  node["hazard"](${bbox});
+  node["tourism"="viewpoint"](${bbox});
+);
+out qt;
+way(bn.rn)["highway"];
+out qt;`;
+  // Overpass answers 429 or 504 when its slots are full: wait and ask again
+  for(let attempt=1;; attempt++){
+    const res = await fetch(OVERPASS, { method:'POST', body:'data=' + encodeURIComponent(q) });
+    if((res.status === 429 || res.status === 504) && attempt < 4){ await sleep(20000); continue; }
+    if(!res.ok) throw new Error(`OpenStreetMap query failed (HTTP ${res.status}). The free server may be busy, try again in a minute.`);
+    const els = (await res.json()).elements;
+    // keep only what the analysis reads, so cached tiles stay small
+    const keep = t => { const o = {}; for(const k of ['name','ref','highway','lanes','smoothness','surface','width']) if(t[k]) o[k] = t[k]; return o; };
+    return {
+      roads: els.filter(e => e.type === 'way' && e.geometry && !(+e.tags.lanes > 2))
+        .map(e => ({ id: e.id, nodes: e.nodes, geometry: e.geometry.map(g => ({ lat: g.lat, lon: g.lon })), tags: keep(e.tags) })),
+      nodes: els.filter(e => e.type === 'node').map(e => ({ id: e.id, lat: e.lat, lon: e.lon, tags: e.tags })),
+      side: els.filter(e => e.type === 'way' && !e.geometry).map(e => ({ id: e.id, nodes: e.nodes, tags: { highway: e.tags.highway } }))
+    };
+  }
+}
+
+// ---------- browser cache (IndexedDB): map tiles and elevations ----------
+const idb = (() => {
+  let conn;
+  const open = () => conn ||= new Promise((res, rej) => {
+    const r = indexedDB.open('touge-finder', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('osm'); r.result.createObjectStore('elev'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return {
+    async getMany(store, keys){
+      const t = (await open()).transaction(store), st = t.objectStore(store), out = new Array(keys.length);
+      keys.forEach((k, i) => { st.get(k).onsuccess = e => { out[i] = e.target.result; }; });
+      return new Promise((res, rej) => { t.oncomplete = () => res(out); t.onerror = () => rej(t.error); });
+    },
+    async putMany(store, entries){
+      const t = (await open()).transaction(store, 'readwrite'), st = t.objectStore(store);
+      for(const [k, v] of entries) st.put(v, k);
+      return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+    }
+  };
+})();
+
+// Map data is fetched in fixed 0.25° tiles (about 17 × 14 mi) so any scan or preload
+// reuses tiles already downloaded. Tiles older than 30 days are fetched again.
+const TILE = 0.25, TILE_TTL = 30 * 864e5, MAX_PRELOAD_TILES = 80;
+function tilesFor(b){
+  const out = [];
+  for(let i=Math.floor(b.south/TILE); i*TILE < b.north; i++)
+    for(let j=Math.floor(b.west/TILE); j*TILE < b.east; j++) out.push([i, j]);
+  return out;
+}
+async function loadArea(b, onProgress){
+  const tiles = tilesFor(b), keys = tiles.map(([i,j]) => `${i},${j}`);
+  const cached = await idb.getMany('osm', keys);
+  const now = Date.now(), parts = [], todo = [];
+  tiles.forEach((tile, k) => { const c = cached[k]; if(c && now - c.t < TILE_TTL) parts.push(c.data); else todo.push(tile); });
+  const need = todo.length;
+  let done = 0;
+  // two tiles at a time: Overpass gives each visitor two query slots
+  const worker = async () => {
+    while(todo.length){
+      const [i, j] = todo.shift();
+      onProgress(`Downloading map tile ${done+1} of ${need} from OpenStreetMap…`);
+      const data = await fetchOSM({ south: i*TILE, west: j*TILE, north: (i+1)*TILE, east: (j+1)*TILE });
+      await idb.putMany('osm', [[`${i},${j}`, { t: Date.now(), data }]]);
+      parts.push(data); done++;
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  const merge = k => [...new Map(parts.flatMap(p => p[k]).map(e => [e.id, e])).values()];
+  return { roads: merge('roads'), nodes: merge('nodes'), side: merge('side'), fetched: done, total: tiles.length };
+}
+
+// ---------- hazard classification ----------
+// hard: the stretch is split here. pen: penalty points for a soft hazard.
+function classifyNode(t){
+  if(t.highway === 'stop') return { label:'Stop sign', hard:true };
+  if(t.highway === 'traffic_signals') return { label:'Traffic signal', hard:true };
+  if(t.railway === 'level_crossing') return { label:'Railroad crossing', hard:true };
+  if(t.barrier === 'cattle_grid') return { label:'Cattle guard', pen:1 };
+  if(t.barrier) return { label: t.barrier === 'gate' ? 'Gate (may be closed)' : `Barrier: ${t.barrier.replace(/_/g,' ')}`, hard:true };
+  if(t.ford) return { label:'Water crossing (ford)', pen:3 };
+  if(t.traffic_calming) return { label:'Speed bump or calming', pen:2 };
+  if(t.highway === 'give_way') return { label:'Yield sign', pen:1 };
+  if(t.highway === 'crossing') return { label:'Crosswalk', pen:0.5 };
+  if(t.hazard) return { label:`Hazard sign: ${t.hazard.replace(/_/g,' ')}`, pen:0.5 };
+  return null;
+}
+const SIDE_CLASS = {
+  trail: { label:'Trail or bike path crossing', pen:0.5, rank:1 },
+  driveway: { label:'Driveway or service road', pen:0.3, rank:2 },
+  junction: { label:'Side road junction', pen:0.6, rank:3 }
+};
+function sideClass(hw){ return /^(footway|path|cycleway|bridleway|steps|pedestrian)$/.test(hw) ? 'trail' : hw === 'service' ? 'driveway' : 'junction'; }
+const ROUGH = /^(bad|very_bad|horrible|very_horrible|impassable)$/;
+function isRough(t){ return ROUGH.test(t.smoothness || '') || /^(cobblestone|sett|unhewn_cobblestone)$/.test(t.surface || ''); }
+function isNarrow(t){ return t.lanes === '1' || (+t.width > 0 && +t.width < 5.5); }
+
+// ---------- stitch ways into continuous roads ----------
+function heading(a,b){ return Math.atan2(b[1]-a[1], b[0]-a[0]); }
+function stitch(ways){
+  const groups = new Map();
+  for(const w of ways){ const k = w.tags.name || w.tags.ref || '(unnamed road)'; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(w); }
+  const chains = [];
+  for(const [name, ws] of groups){
+    const byNode = new Map(), used = new Set();
+    const add = (n,i) => { if(!byNode.has(n)) byNode.set(n, []); byNode.get(n).push(i); };
+    ws.forEach((w,i) => { add(w.nodes[0], i); add(w.nodes[w.nodes.length-1], i); });
+    const coords = w => w.geometry.map(g => [g.lat, g.lon]);
+    // extend chain at its tail, choosing the way that continues straightest
+    const extend = ch => {
+      for(;;){
+        const tail = ch.nodes[ch.nodes.length-1];
+        const cand = (byNode.get(tail) || []).filter(i => !used.has(i));
+        if(!cand.length) return;
+        const h0 = heading(ch.pts[ch.pts.length-2], ch.pts[ch.pts.length-1]);
+        let best = null, bestD = Infinity;
+        for(const i of cand){
+          const w = ws[i], c = coords(w), n = [...w.nodes];
+          if(w.nodes[0] !== tail){ c.reverse(); n.reverse(); }
+          let d = Math.abs(heading(c[0], c[1]) - h0); if(d > Math.PI) d = 2*Math.PI - d;
+          if(d < bestD){ bestD = d; best = { i, c, n }; }
+        }
+        used.add(best.i);
+        ch.pts.push(...best.c.slice(1)); ch.nodes.push(...best.n.slice(1));
+        for(let k=1;k<best.c.length;k++) ch.seg.push(ws[best.i]);
+      }
+    };
+    ws.forEach((w,i) => {
+      if(used.has(i)) return;
+      used.add(i);
+      const ch = { name, pts: coords(w), nodes: [...w.nodes], seg: Array(w.nodes.length-1).fill(w) };
+      extend(ch);
+      ch.pts.reverse(); ch.nodes.reverse(); ch.seg.reverse();
+      extend(ch);
+      chains.push(ch);
+    });
+  }
+  return chains;
+}
+
+// ---------- split at hard stops, then collect soft hazards per stretch ----------
+function splitAtStops(chains, nodeInfo){
+  const runs = [];
+  for(const ch of chains){
+    const cuts = [0];
+    for(let i=1;i<ch.nodes.length-1;i++){ const h = nodeInfo.get(ch.nodes[i]); if(h && h.hard) cuts.push(i); }
+    cuts.push(ch.nodes.length-1);
+    const endLabel = i => (nodeInfo.get(ch.nodes[i]) || {}).hard ? nodeInfo.get(ch.nodes[i]).label : 'Road continues';
+    for(let k=1;k<cuts.length;k++){
+      const a = cuts[k-1], b = cuts[k];
+      if(b - a < 1) continue;
+      runs.push({
+        name: ch.name, part: k, parts: cuts.length-1,
+        pts: ch.pts.slice(a, b+1), nodes: ch.nodes.slice(a, b+1), seg: ch.seg.slice(a, b),
+        startAt: a === 0 ? endLabel(0) : endLabel(a), endAt: endLabel(b)
+      });
+    }
+  }
+  return runs;
+}
+function collectHazards(run, nodeInfo, nodeSide, signs){
+  const own = new Set(run.seg.map(w => w.id));
+  const hz = [];
+  for(let i=1;i<run.nodes.length-1;i++){
+    const id = run.nodes[i], h = nodeInfo.get(id);
+    if(h && !h.hard) hz.push({ ...h, at: run.pts[i] });
+    let worst = null;
+    for(const s of nodeSide.get(id) || []){
+      if(own.has(s.id)) continue;
+      const c = SIDE_CLASS[sideClass(s.hw)];
+      if(!worst || c.rank > worst.rank) worst = c;
+    }
+    if(worst) hz.push({ label: worst.label, pen: worst.pen, at: run.pts[i] });
+  }
+  const onRoad = new Set(run.nodes);
+  for(const s of signs){
+    if(onRoad.has(s.id)) continue;
+    let best = Infinity, at = null;
+    for(const p of run.pts){ const d = dist(p, s.at); if(d < best){ best = d; at = p; } }
+    if(best <= SIGN_SNAP_M) hz.push({ label: s.label, pen: s.pen, at: s.at });
+  }
+  let rough = 0, narrow = 0; const roughSegs = [];
+  run.seg.forEach((w,i) => {
+    const d = dist(run.pts[i], run.pts[i+1]);
+    if(isRough(w.tags)){ rough += d; roughSegs.push([run.pts[i], run.pts[i+1]]); }
+    if(isNarrow(w.tags)) narrow += d;
+  });
+  run.hazards = hz; run.rough = rough; run.narrow = narrow; run.roughSegs = roughSegs;
+  run.pen = hz.reduce((s,h) => s + h.pen, 0) + 3*rough/1000 + 1*narrow/1000;
+}
+
+// ---------- elevation ----------
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+async function waitWindow(sec, onProgress, frac){
+  for(let t=sec; t>0; t--){ onProgress(frac, t); await sleep(1000); }
+}
+// Open-Meteo bills one call per point with a 600 per minute window. Read the
+// remaining budget from its headers and wait out the window when a batch won't fit.
+async function addElevation(roads, onProgress){
+  const all = [];
+  for(const r of roads){ r.ePts = resample(r.pts, Math.max(ELEV_STEP, r.len/ELEV_MAX_PTS)); r.elev = []; r.ePts.forEach((p,j) => all.push([r, j, p, `${p[0].toFixed(4)},${p[1].toFixed(4)}`])); }
+  // points looked up on an earlier scan come from the browser cache
+  const known = await idb.getMany('elev', all.map(q => q[3]));
+  const queue = all.filter((q, k) => { if(known[k] === undefined) return true; q[0].elev[q[1]] = known[k]; return false; });
+  let remaining = Infinity;
+  for(let s=0; s<queue.length;){
+    const batch = queue.slice(s, s+100);
+    if(remaining < batch.length){ await waitWindow(61, onProgress, s/queue.length); remaining = Infinity; }
+    const url = `${ELEV}?latitude=${batch.map(b => b[2][0].toFixed(5)).join(',')}&longitude=${batch.map(b => b[2][1].toFixed(5)).join(',')}`;
+    const res = await fetch(url);
+    if(res.status === 429){ await waitWindow(+res.headers.get('retry-after') || 61, onProgress, s/queue.length); continue; }
+    if(!res.ok) throw new Error(`Elevation lookup failed (HTTP ${res.status}).`);
+    remaining = +res.headers.get('x-ratelimit-remaining');
+    const { elevation } = await res.json();
+    batch.forEach(([r, j], k) => { r.elev[j] = elevation[k]; });
+    await idb.putMany('elev', batch.map((q, k) => [q[3], elevation[k]]));
+    s += batch.length;
+    onProgress(s/queue.length);
+  }
+  for(const r of roads){
+    let up = 0, down = 0, maxG = 0;
+    const step = r.len / (r.ePts.length - 1);
+    for(let j=1;j<r.elev.length;j++){ const d = r.elev[j]-r.elev[j-1]; if(d>0) up += d; else down -= d; }
+    const w = Math.max(1, Math.round(240/step)); // grade over ~240 m windows
+    for(let j=w;j<r.elev.length;j++) maxG = Math.max(maxG, Math.abs(r.elev[j]-r.elev[j-w])/(w*step));
+    r.up = up; r.down = down; r.maxGrade = maxG * 100;
+    r.minE = Math.min(...r.elev); r.maxE = Math.max(...r.elev);
+    r.relief = (up + down) / (r.len/1000);
+  }
+}
+
+// ---------- scoring ----------
+function score(roads, wC, wE, wH){
+  const mx = k => Math.max(...roads.map(r => r[k]), 1e-9);
+  const mT = mx('twist'), mR = mx('relief');
+  for(const r of roads){
+    const lenF = Math.sqrt(Math.min(1, r.len/8000));
+    r.safety = 1 / (1 + 0.5 * wH * r.pen / (r.len/1000));
+    r.raw = (wC * r.twist/mT + wE * r.relief/mR) * lenF * r.safety;
+  }
+  const top = Math.max(...roads.map(r => r.raw), 1e-9);
+  for(const r of roads) r.score = Math.round(100 * r.raw / top);
+  return [...roads].sort((a,b) => b.score - a.score);
+}
+
+// ---------- export ----------
+function pick(pts, n){ const out = []; for(let i=0;i<n;i++) out.push(pts[Math.round(i*(pts.length-1)/(n-1))]); return out; }
+const ll = p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+function googleUrl(r){
+  const p = pick(r.pts, 10);
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${ll(p[0])}&destination=${ll(p[9])}&waypoints=${encodeURIComponent(p.slice(1,9).map(ll).join('|'))}`;
+}
+function appleUrl(r){ return `https://maps.apple.com/?saddr=${ll(r.pts[0])}&daddr=${ll(r.pts[r.pts.length-1])}&dirflg=d`; }
+const esc = s => String(s).replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
+function gpx(r){
+  const trk = r.pts.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('');
+  const wpt = r.hazards.map(h => `<wpt lat="${h.at[0]}" lon="${h.at[1]}"><name>${esc(h.label)}</name></wpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Touge Finder" xmlns="http://www.topografix.com/GPX/1/1">${wpt}<trk><name>${esc(r.name)}</name><trkseg>${trk}</trkseg></trk></gpx>`;
+}
+
+// ---------- round trip ----------
+const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+const DETOUR = 1.4;        // straight line to road distance factor for planning estimates
+const MIN_LOOP_SCORE = 25; // stretches below this are not worth a detour
+function along(pts, f){
+  const xy = toXY(pts), total = polyLen(xy), goal = total * f;
+  let s = 0;
+  for(let i=1;i<xy.length;i++){
+    const d = Math.hypot(xy[i][0]-xy[i-1][0], xy[i][1]-xy[i-1][1]);
+    if(s + d >= goal){ const t = d ? (goal - s)/d : 0; return [pts[i-1][0]+(pts[i][0]-pts[i-1][0])*t, pts[i-1][1]+(pts[i][1]-pts[i-1][1])*t]; }
+    s += d;
+  }
+  return pts[pts.length-1];
+}
+const ends = (r, rev) => rev ? [r.pts[r.pts.length-1], r.pts[0]] : [r.pts[0], r.pts[r.pts.length-1]];
+const at = (leg, f) => along(leg.r.pts, leg.rev ? 1 - f : f);
+// Greedy: from the current position, take the stretch with the best score per km driven
+// (connector plus stretch) that still leaves room to get back to the start.
+// val(r) is the 0 to 100 worth of a stretch under the option being built.
+function planLoop(start, cands, target, val){
+  const plan = [], left = new Set(cands);
+  let cur = start, used = 0;
+  for(;;){
+    let best = null;
+    for(const r of left) for(const rev of [false, true]){
+      const [a, b] = ends(r, rev);
+      const conn = dist(cur, a) * DETOUR;
+      if(used + conn + r.len + dist(b, start) * DETOUR > target) continue;
+      const v = val(r) * r.len / (conn + r.len);
+      if(!best || v > best.v) best = { r, rev, v, conn, b };
+    }
+    if(!best) return plan;
+    plan.push({ r: best.r, rev: best.rev });
+    used += best.conn + best.r.len; cur = best.b; left.delete(best.r);
+  }
+}
+async function osrmRoute(pts){
+  const res = await fetch(`${OSRM}${pts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';')}?overview=full&geometries=geojson&continue_straight=true`);
+  const js = await res.json();
+  if(js.code !== 'Ok') throw new Error(`Routing failed (${js.code}). The free routing server may be busy, try again.`);
+  const r = js.routes[0];
+  return { line: r.geometry.coordinates.map(([lo,la]) => [la,lo]), dist: r.distance, time: r.duration };
+}
+// Items are stretches {r, rev} or stops {stop:{at, name}}, in driving order.
+const isStop = it => !!it.stop;
+const entry = it => isStop(it) ? it.stop.at : ends(it.r, it.rev)[0];
+const exit = it => isStop(it) ? it.stop.at : ends(it.r, it.rev)[1];
+// Cheapest insertion: each stop goes between the two items where it adds the least distance.
+function insertStops(start, legs, stops){
+  const items = [...legs];
+  for(const stop of stops){
+    let bestI = 0, bestD = Infinity;
+    for(let i=0; i<=items.length; i++){
+      const prev = i === 0 ? start : exit(items[i-1]), next = i === items.length ? start : entry(items[i]);
+      const d = dist(prev, stop.at) + dist(stop.at, next) - dist(prev, next);
+      if(d < bestD){ bestD = d; bestI = i; }
+    }
+    items.splice(bestI, 0, { stop });
+  }
+  return items;
+}
+function routePoints(start, items){
+  const pts = [start];
+  for(const it of items){
+    if(isStop(it)) pts.push(it.stop.at);
+    else for(const f of [0, 0.25, 0.5, 0.75, 1]) pts.push(at(it, f));
+  }
+  pts.push(start);
+  return pts;
+}
+async function buildLoop(start, cands, target, stops, val){
+  let legs = planLoop(start, cands, target, val);
+  if(!legs.length) return null;
+  let items = insertStops(start, legs, stops);
+  let route = await osrmRoute(routePoints(start, items));
+  // the planner estimates connector length, so trim the weakest stretch if the real loop runs long; stops are never dropped
+  for(let i=0; i<3 && route.dist > target*1.2 && legs.length > 1; i++){
+    const weakest = legs.reduce((w, l) => val(l.r) < val(w.r) ? l : w);
+    legs = legs.filter(l => l !== weakest);
+    items = insertStops(start, legs, stops);
+    route = await osrmRoute(routePoints(start, items));
+  }
+  const onStretch = legs.reduce((s, l) => s + l.r.len, 0);
+  return { start, items, ...route, onStretch };
+}
+// Three characters of drive from the same scored stretches. Each option values
+// stretches differently; a repeat of an earlier option is rebuilt without that
+// option's best stretch, and dropped if it is still a repeat.
+const OPTION_COLORS = ['#f5c400', '#3fd0c9', '#ff8a3d'];
+function optionProfiles(pool){
+  const mx = k => Math.max(...pool.map(r => r[k]), 1e-9);
+  const mT = mx('twist'), mR = mx('relief');
+  const lenF = r => Math.sqrt(Math.min(1, r.len/8000));
+  const norm = f => { const top = Math.max(...pool.map(f), 1e-9); return r => 100 * f(r) / top; };
+  return [
+    { name: 'Balanced', desc: 'Best overall mix of corners, elevation and clean road', val: r => r.score },
+    { name: 'Twistiest', desc: 'Most tight corners per mile', val: norm(r => r.twist/mT * lenF(r) * r.safety) },
+    { name: 'Big climbs', desc: 'Most elevation change and grade', val: norm(r => r.relief/mR * lenF(r) * r.safety) }
+  ];
+}
+async function buildOptions(start, pool, target, stops, onProgress){
+  const sig = loop => loop.items.filter(it => !isStop(it)).map(it => pool.indexOf(it.r)).sort((a,b) => a-b).join(',');
+  const options = [], seen = new Set();
+  const profiles = optionProfiles(pool);
+  for(const [i, p] of profiles.entries()){
+    onProgress(i, profiles.length);
+    let cands = pool.filter(r => p.val(r) >= MIN_LOOP_SCORE);
+    let loop = await buildLoop(start, cands, target, stops, p.val);
+    if(loop && seen.has(sig(loop))){
+      const top = loop.items.filter(it => !isStop(it)).reduce((b, it) => p.val(it.r) > p.val(b.r) ? it : b).r;
+      cands = cands.filter(r => r !== top);
+      loop = await buildLoop(start, cands, target, stops, p.val);
+    }
+    if(!loop || seen.has(sig(loop))) continue;
+    seen.add(sig(loop));
+    options.push({ ...p, color: OPTION_COLORS[options.length], loop });
+  }
+  if(!options.length) throw new Error('No stretch fits a loop of that length from this start. Raise the distance or move the start closer to mountain roads.');
+  return options;
+}
+// Scan box around the start, sized to how far a loop of this length can reach.
+function scanBox(center, loopM){
+  const half = Math.min(22, Math.max(8, loopM/1000/4));
+  const dLat = half/110.6, dLon = half/(111.3*Math.cos(rad(center[0])));
+  return { south: center[0]-dLat, west: center[1]-dLon, north: center[0]+dLat, east: center[1]+dLon, half };
+}
+// Google allows 9 waypoints: every stop gets one, stretches share the rest (2 each if they fit, else 1, best scores first).
+function googleLoopUrl(loop){
+  const stops = loop.items.filter(isStop), legs = loop.items.filter(it => !isStop(it));
+  const budget = 9 - stops.length;
+  if(budget < 0) throw new Error('Google Maps links allow 9 stops. Remove some stops or use the GPX file.');
+  const fr = legs.length * 2 <= budget ? [0.2, 0.8] : [0.5];
+  const keep = new Set([...legs].sort((a,b) => b.r.score - a.r.score).slice(0, Math.floor(budget / fr.length)));
+  const wps = loop.items.flatMap(it => isStop(it) ? [it.stop.at] : keep.has(it) ? fr.map(f => at(it, f)) : []);
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${ll(loop.start)}&destination=${ll(loop.start)}&waypoints=${encodeURIComponent(wps.map(ll).join('|'))}`;
+}
+function loopGpx(loop){
+  const trk = loop.line.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('');
+  const marks = loop.items.flatMap(it => isStop(it) ? [{ at: it.stop.at, label: `Stop: ${it.stop.name}` }] : it.r.hazards);
+  const wpt = marks.map(h => `<wpt lat="${h.at[0]}" lon="${h.at[1]}"><name>${esc(h.label)}</name></wpt>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Touge Finder" xmlns="http://www.topografix.com/GPX/1/1">${wpt}<trk><name>Touge loop</name><trkseg>${trk}</trkseg></trk></gpx>`;
+}
+
+// ---------- address search (Photon, OpenStreetMap based) ----------
+async function geocode(q, near){
+  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${near[0].toFixed(4)}&lon=${near[1].toFixed(4)}`);
+  if(!res.ok) throw new Error(`Address search failed (HTTP ${res.status}).`);
+  return (await res.json()).features.map(f => {
+    const p = f.properties;
+    const name = p.name || `${p.housenumber || ''} ${p.street || ''}`.trim() || 'Unnamed place';
+    const sub = [p.name && p.street ? `${p.housenumber || ''} ${p.street}`.trim() : null, p.city || p.county, p.state].filter(Boolean).join(', ');
+    return { at: [f.geometry.coordinates[1], f.geometry.coordinates[0]], name, sub };
+  });
+}
+
+// ---------- UI ----------
+if(typeof L !== 'undefined'){
+const $ = id => document.getElementById(id);
+const map = L.map('map', { maxZoom: 19 }).setView([37.86, -121.88], 11);
+
+// ----- base map switcher -----
+const OSM_C = '© OpenStreetMap contributors';
+// Esri basemaps need no key; maxNativeZoom 16 for the Canvas set, which stops there
+const esri = (path, native = 19) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: native, maxZoom: 19, attribution: 'Tiles © Esri and its data providers' });
+const BASES = {
+  Dark: L.layerGroup([esri('Canvas/World_Dark_Gray_Base', 16), esri('Canvas/World_Dark_Gray_Reference', 16)]),
+  Street: esri('World_Street_Map'),
+  Topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxNativeZoom: 17, maxZoom: 19, attribution: `${OSM_C}, SRTM | Style © OpenTopoMap (CC-BY-SA)` }),
+  Satellite: L.layerGroup([esri('World_Imagery'), esri('Reference/World_Transportation'), esri('Reference/World_Boundaries_and_Places')])
+};
+let base = null;
+function setBase(name){
+  if(base) base.remove();
+  base = BASES[name].addTo(map);
+  base.bringToBack && base.bringToBack();
+  document.querySelectorAll('.basesw button').forEach(b => b.classList.toggle('on', b.textContent === name));
+  try{ localStorage.setItem('tf-base', name); }catch(e){}
+}
+const BaseSwitch = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd(){
+    const d = L.DomUtil.create('div', 'basesw');
+    L.DomEvent.disableClickPropagation(d);
+    for(const n of Object.keys(BASES)){ const b = L.DomUtil.create('button', '', d); b.textContent = n; b.onclick = () => setBase(n); }
+    return d;
+  }
+});
+map.addControl(new BaseSwitch());
+let savedBase = null;
+try{ savedBase = localStorage.getItem('tf-base'); }catch(e){}
+setBase(BASES[savedBase] ? savedBase : 'Topo');
+
+// ----- Street View: Google's imagery opens in Google Maps (embedding it needs a paid key) -----
+const svUrl = p => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p[0].toFixed(6)},${p[1].toFixed(6)}`;
+map.on('contextmenu', e => {
+  const p = [e.latlng.lat, e.latlng.lng];
+  L.popup().setLatLng(e.latlng).setContent(`<a href="${svUrl(p)}" target="_blank" rel="noopener">Street View here</a>`).openOn(map);
+});
+const layer = L.layerGroup().addTo(map), hzLayer = L.layerGroup().addTo(map);
+let roads = [], ranked = [], selected = null;
+
+const heat = s => `hsl(${210 - 2.1*s},90%,${45 + s/10}%)`;
+const sev = p => p >= 2 ? 'var(--bad)' : p >= 1 ? 'var(--warn)' : 'var(--sign)';
+const sevHex = p => p >= 2 ? '#ff5a5a' : p >= 1 ? '#ff8a3d' : '#f5c400';
+function setStatus(msg, err){ $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+const MI = 1609.344;
+const mi = m => (m/MI).toFixed(1);
+const ft = m => Math.round(m*3.28084);
+const title = r => r.parts > 1 ? `${r.name} (section ${r.part} of ${r.parts})` : r.name;
+
+function render(){
+  const minL = +$('minL').value * MI;
+  const pool = roads.filter(r => r.len >= minL && r.elev);
+  ranked = pool.length ? score(pool, +$('wC').value, +$('wE').value, +$('wH').value) : [];
+  layer.clearLayers();
+  for(const r of [...ranked].reverse()){
+    r.line = L.polyline(r.pts, { color: heat(r.score), weight: 3 + r.score/25, opacity: .9 }).addTo(layer).on('click', () => select(r));
+    r.line.bindTooltip(`${esc(title(r))} · ${r.score}`, { sticky: true });
+  }
+  const list = $('list');
+  list.textContent = '';
+  if(!ranked.length){ const li = document.createElement('li'); li.className = 'empty'; li.textContent = roads.length ? 'No stretches match. Lower the minimum length.' : 'No scan yet.'; list.append(li); }
+  ranked.slice(0, 50).forEach((r, i) => {
+    const li = document.createElement('li');
+    const n = r.hazards.length + (r.rough ? 1 : 0);
+    li.innerHTML = `<span class="rank">${i+1}</span><div><div class="nm">${esc(title(r))}</div><div class="meta">${mi(r.len)} mi · ${Math.round(r.twist*MI/1000)} curve/mi · ${ft(r.up)} ft climb${n ? ` · <span class="h">${n} warning${n>1?'s':''}</span>` : ''}</div></div><span class="sc" style="color:${heat(r.score)}">${r.score}</span>`;
+    li.onclick = () => select(r, true);
+    r.li = li; list.append(li);
+  });
+  loopLayer.clearLayers();
+  if(selected && ranked.includes(selected)) select(selected); else { selected = null; hzLayer.clearLayers(); $('detail').className = ''; }
+}
+
+function profileSvg(r){
+  const W = 340, H = 70, e = r.elev, lo = r.minE, span = Math.max(1, r.maxE - lo);
+  const d = e.map((v,i) => `${(i/(e.length-1)*W).toFixed(1)},${(H - 4 - (v-lo)/span*(H-12)).toFixed(1)}`).join(' ');
+  return `<svg id="prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="0,${H} ${d} ${W},${H}" fill="rgba(245,196,0,.18)"/><polyline points="${d}" fill="none" stroke="#f5c400" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function warnList(r){
+  const agg = new Map();
+  for(const h of r.hazards){ const a = agg.get(h.label) || { n:0, pen:h.pen }; a.n++; agg.set(h.label, a); }
+  const rows = [...agg].sort((a,b) => b[1].pen - a[1].pen).map(([l,a]) => `<li><span class="dot" style="background:${sev(a.pen)}"></span>${esc(l)}${a.n>1 ? ` × ${a.n}` : ''}</li>`);
+  if(r.rough) rows.unshift(`<li><span class="dot" style="background:var(--bad)"></span>Rough pavement, ${mi(r.rough)} mi (dashed on map)</li>`);
+  if(r.narrow) rows.push(`<li><span class="dot" style="background:var(--warn)"></span>Narrow or one lane, ${mi(r.narrow)} mi</li>`);
+  return rows.length ? rows.join('') : '<li class="ok">No hazards mapped in OpenStreetMap. Unmapped potholes and debris are still possible.</li>';
+}
+
+function select(r, fly){
+  selected = r;
+  document.querySelectorAll('#list li.on').forEach(li => li.classList.remove('on'));
+  r.li && r.li.classList.add('on');
+  ranked.forEach(o => o.line.setStyle({ weight: o === r ? 9 : 3 + o.score/25 }));
+  r.line.bringToFront();
+  hzLayer.clearLayers();
+  for(const s of r.roughSegs) L.polyline(s, { color:'#ff5a5a', weight: 5, dashArray:'6 6' }).addTo(hzLayer);
+  for(const h of r.hazards) L.circleMarker(h.at, { radius: 6, color:'#14161b', weight: 2, fillColor: sevHex(h.pen), fillOpacity: 1 }).bindTooltip(esc(h.label)).addTo(hzLayer);
+  if(fly) map.fitBounds(r.line.getBounds(), { padding: [30,30] });
+  const det = $('detail');
+  det.innerHTML = `<h2>${esc(title(r))}</h2>
+    <p class="ends">Starts: ${esc(r.startAt)} · Ends: ${esc(r.endAt)}</p>
+    <div class="stats">
+      <div class="stat"><b>${mi(r.len)} mi</b><span>length</span></div>
+      <div class="stat"><b>${Math.round(r.twist*MI/1000)}</b><span>curve per mile</span></div>
+      <div class="stat"><b>${mi(r.tight)} mi</b><span>tight corners</span></div>
+      <div class="stat"><b>${ft(r.up)} ft</b><span>climb</span></div>
+      <div class="stat"><b>${r.maxGrade.toFixed(0)}%</b><span>max grade</span></div>
+      <div class="stat"><b>${Math.round(100*(1 - r.safety))}%</b><span>hazard penalty</span></div>
+    </div>
+    ${profileSvg(r)}
+    <ul class="warn">${warnList(r)}</ul>
+    <div class="links"><a id="gm" target="_blank" rel="noopener">Google Maps</a><a id="am" target="_blank" rel="noopener">Apple Maps</a><button id="gpx">GPX file</button></div>
+    <div class="links"><a id="sv0" target="_blank" rel="noopener">Street View: start</a><a id="sv1" target="_blank" rel="noopener">Middle</a><a id="sv2" target="_blank" rel="noopener">End</a></div>
+    <p class="note">Google Maps follows the stretch through 8 waypoints. Apple Maps links only start and end, so check its route. GPX keeps the exact line plus hazard waypoints.</p>`;
+  $('gm').href = googleUrl(r);
+  $('am').href = appleUrl(r);
+  [0, 0.5, 1].forEach((f, i) => { $(`sv${i}`).href = svUrl(along(r.pts, f)); });
+  $('gpx').onclick = () => download(r.name.replace(/[^\w]+/g, '_') + (r.parts > 1 ? `_s${r.part}` : '') + '.gpx', gpx(r));
+  det.className = 'show';
+}
+function download(name, text){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
+  a.download = name;
+  a.click();
+}
+
+// ----- round trip UI -----
+const MAX_STOPS = 6;
+const loopLayer = L.layerGroup().addTo(map), vpLayer = L.layerGroup().addTo(map), stopLayer = L.layerGroup().addTo(map);
+let start = null, picking = null, startMarker = null, stops = [], viewpoints = [];
+const fmtPt = p => `${p[0].toFixed(4)}, ${p[1].toFixed(4)}`;
+
+function setStart(p, name){
+  start = { at: p, name };
+  if(startMarker) startMarker.remove();
+  startMarker = L.circleMarker(p, { radius: 9, color: '#14161b', weight: 3, fillColor: '#f5c400', fillOpacity: 1 }).bindTooltip(`Start: ${esc(name)}`).addTo(map);
+  $('startLbl').textContent = `Start: ${name}`;
+}
+function addStop(p, name){
+  if(stops.length >= MAX_STOPS){ setStatus(`Up to ${MAX_STOPS} stops, so the Google Maps link still has room for the stretches.`, true); return; }
+  stops.push({ at: p, name });
+  renderStops();
+  setStatus(`Added stop: ${name}. Build the loop to include it.`);
+}
+function renderStops(){
+  stopLayer.clearLayers();
+  const ul = $('stops');
+  ul.textContent = '';
+  stops.forEach((s, i) => {
+    L.circleMarker(s.at, { radius: 8, color: '#14161b', weight: 3, fillColor: '#3fd0c9', fillOpacity: 1 }).bindTooltip(`Stop: ${esc(s.name)}`).addTo(stopLayer);
+    const li = document.createElement('li');
+    li.innerHTML = `<div><div class="t"></div><div class="s">Stop ${i+1}</div></div><span></span><button>Remove</button>`;
+    li.querySelector('.t').textContent = s.name;
+    li.querySelector('button').onclick = () => { stops.splice(i, 1); renderStops(); };
+    ul.append(li);
+  });
+}
+function showViewpoints(){
+  vpLayer.clearLayers();
+  for(const v of viewpoints){
+    const name = v.tags.name || 'Vista point';
+    const box = document.createElement('div');
+    box.className = 'vp-pop';
+    box.innerHTML = '<b></b><br><button>Add as stop</button>';
+    box.querySelector('b').textContent = name;
+    box.querySelector('button').onclick = () => { addStop([v.lat, v.lon], name); map.closePopup(); };
+    L.circleMarker([v.lat, v.lon], { radius: 6, color: '#14161b', weight: 2, fillColor: '#3fd0c9', fillOpacity: .9 }).bindPopup(box).addTo(vpLayer);
+  }
+}
+
+// map tap modes
+function setPicking(mode){
+  picking = picking === mode ? null : mode;
+  $('pickStart').classList.toggle('picking', picking === 'start');
+  $('pickStop').classList.toggle('picking', picking === 'stop');
+  $('pickStart').textContent = picking === 'start' ? 'Tap the map…' : 'Start on map';
+  $('pickStop').textContent = picking === 'stop' ? 'Tap the map…' : 'Stop on map';
+}
+$('pickStart').onclick = () => setPicking('start');
+$('pickStop').onclick = () => setPicking('stop');
+map.on('click', e => {
+  if(!picking) return;
+  const p = [e.latlng.lat, e.latlng.lng];
+  if(picking === 'start') setStart(p, `Map point ${fmtPt(p)}`); else addStop(p, `Map point ${fmtPt(p)}`);
+  setPicking(picking);
+});
+
+// address search
+let searchTimer = null, searchSeq = 0;
+$('q').oninput = () => {
+  clearTimeout(searchTimer);
+  const q = $('q').value.trim();
+  if(q.length < 3){ $('results').textContent = ''; return; }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq, c = map.getCenter();
+    try{
+      const found = await geocode(q, [c.lat, c.lng]);
+      if(seq !== searchSeq) return;
+      const ul = $('results');
+      ul.textContent = '';
+      if(!found.length){ const li = document.createElement('li'); li.innerHTML = '<div class="s">No matches</div>'; ul.append(li); return; }
+      for(const f of found){
+        const li = document.createElement('li');
+        li.innerHTML = '<div><div class="t"></div><div class="s"></div></div><button>Start</button><button>Stop</button>';
+        li.querySelector('.t').textContent = f.name;
+        li.querySelector('.s').textContent = f.sub;
+        const [bStart, bStop] = li.querySelectorAll('button');
+        const done = () => { ul.textContent = ''; $('q').value = ''; map.panTo(f.at); };
+        bStart.onclick = () => { setStart(f.at, f.name); done(); };
+        bStop.onclick = () => { addStop(f.at, f.name); done(); };
+        ul.append(li);
+      }
+    }catch(e){ setStatus(e.message, true); }
+  }, 400);
+};
+
+// ----- find drives: scan around the start, then build three options -----
+let options = [], lastBoxKey = null, boxRect = null;
+async function findDrives(){
+  if(!start){ const c = map.getCenter(); setStart([c.lat, c.lng], 'Map center'); }
+  const target = +$('loopMi').value * MI;
+  const box = scanBox(start.at, target);
+  const key = [box.south, box.west, box.north, box.east].map(v => v.toFixed(3)).join(',');
+  $('find').disabled = true;
+  try{
+    if(boxRect) boxRect.remove();
+    boxRect = L.rectangle([[box.south, box.west], [box.north, box.east]], { color: '#9aa3b2', weight: 1, dashArray: '4 6', fill: false, interactive: false }).addTo(map);
+    if(key !== lastBoxKey){
+      map.fitBounds(boxRect.getBounds());
+      setStatus('Loading map data…');
+      const osm = await loadArea(box, setStatus);
+      const inBox = p => p[0] >= box.south && p[0] <= box.north && p[1] >= box.west && p[1] <= box.east;
+      roads = analyze(osm).filter(r => r.pts.some(inBox));
+      const cands = roads.filter(r => r.len >= 1000).sort((a,b) => b.curve - a.curve).slice(0, TOP_FOR_ELEV);
+      if(!cands.length) throw new Error('No paved through roads found near this start.');
+      await addElevation(cands, (f, wait) => setStatus(`Looking up elevation… ${Math.round(f*100)}%` + (wait ? `, waiting ${wait}s for the free rate limit` : '')));
+      viewpoints = osm.nodes.filter(n => n.tags && n.tags.tourism === 'viewpoint');
+      showViewpoints();
+      lastBoxKey = key;
+    }
+    render();
+    options = await buildOptions(start.at, ranked, target, stops, (i, n) => setStatus(`Building drive ${i+1} of ${n}…`));
+    showOptions();
+    setStatus(`${options.length} drive${options.length > 1 ? 's' : ''} found. Tap one to see it.`);
+  }catch(e){
+    setStatus(e.message, true);
+  }finally{
+    $('find').disabled = false;
+  }
+}
+function legsOf(loop){ return loop.items.filter(it => !isStop(it)); }
+function drawOption(o, strong){
+  L.polyline(o.loop.line, { color: o.color, weight: strong ? 5 : 3, opacity: strong ? .95 : .7 }).on('click', () => showLoop(o)).addTo(loopLayer);
+  for(const it of legsOf(o.loop)) L.polyline(it.r.pts, { color: o.color, weight: strong ? 9 : 6, opacity: .95 }).bindTooltip(esc(title(it.r))).on('click', () => showLoop(o)).addTo(loopLayer);
+}
+const dur = t => `${Math.floor(t/3600)}h ${Math.round(t%3600/60)}m`;
+function showOptions(){
+  loopLayer.clearLayers(); hzLayer.clearLayers();
+  selected = null;
+  document.querySelectorAll('#list li.on').forEach(li => li.classList.remove('on'));
+  options.forEach(o => drawOption(o, false));
+  map.fitBounds(L.featureGroup(loopLayer.getLayers()).getBounds(), { padding: [30,30] });
+  const det = $('detail');
+  det.innerHTML = '<h2>Pick a drive</h2><div class="opts"></div>';
+  const box = det.querySelector('.opts');
+  for(const o of options){
+    const L_ = o.loop, legs = legsOf(L_);
+    const btn = document.createElement('button');
+    btn.className = 'opt';
+    btn.innerHTML = `<i style="background:${o.color}"></i><div><b>${esc(o.name)}</b><div class="d">${esc(o.desc)}</div>
+      <div class="n">${mi(L_.dist)} mi · ${dur(L_.time)} · ${Math.round(100*L_.onStretch/L_.dist)}% on touge stretches</div>
+      <div class="w">${legs.map(it => esc(it.r.name)).join(' → ')}</div></div>`;
+    btn.onclick = () => showLoop(o);
+    box.append(btn);
+  }
+  det.className = 'show';
+}
+function showLoop(o){
+  const loop = o.loop;
+  loopLayer.clearLayers(); hzLayer.clearLayers();
+  selected = null;
+  document.querySelectorAll('#list li.on').forEach(li => li.classList.remove('on'));
+  drawOption(o, true);
+  map.fitBounds(L.polyline(loop.line).getBounds(), { padding: [30,30] });
+  const det = $('detail');
+  det.innerHTML = `<button class="back" id="back">All drives</button>
+    <h2>${esc(o.name)}</h2>
+    <div class="stats">
+      <div class="stat"><b>${mi(loop.dist)} mi</b><span>total</span></div>
+      <div class="stat"><b>${dur(loop.time)}</b><span>legal pace</span></div>
+      <div class="stat"><b>${Math.round(100*loop.onStretch/loop.dist)}%</b><span>on touge stretches</span></div>
+    </div>
+    <ol class="order"><li>Start: ${esc(start.name)}</li>${loop.items.map(it => isStop(it) ? `<li class="stp">Stop: ${esc(it.stop.name)}</li>` : `<li>${esc(title(it.r))} (${mi(it.r.len)} mi, score ${it.r.score}) · <a href="${svUrl(at(it, 0.5))}" target="_blank" rel="noopener" style="color:var(--sign)">Street View</a></li>`).join('')}<li>Back to start</li></ol>
+    <div class="links"><a id="lgm" target="_blank" rel="noopener">Google Maps</a><button id="lgpx">GPX file</button></div>
+    <p class="note">Thick lines are the touge stretches, thin is the full loop. Google Maps gets up to 9 waypoints, so it may pick slightly different connecting roads; the stretches themselves are pinned. GPX has the exact loop with hazard waypoints.</p>`;
+  $('back').onclick = showOptions;
+  $('lgm').href = googleLoopUrl(loop);
+  $('lgpx').onclick = () => download(`touge_${o.name.toLowerCase().replace(/\W+/g,'_')}.gpx`, loopGpx(loop));
+  det.className = 'show';
+}
+
+$('find').onclick = findDrives;
+$('preload').onclick = async () => {
+  const b = map.getBounds(), box = { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
+  const n = tilesFor(box).length;
+  if(n > MAX_PRELOAD_TILES){ setStatus(`This view covers ${n} map tiles. Zoom in until it is under ${MAX_PRELOAD_TILES} (roughly 100 × 100 miles).`, true); return; }
+  $('preload').disabled = true;
+  try{
+    const res = await loadArea(box, setStatus);
+    setStatus(`Area ready: ${res.total} tiles saved in this browser (${res.fetched} downloaded now). Drives started here skip the map download.`);
+  }catch(e){
+    setStatus(e.message, true);
+  }finally{
+    $('preload').disabled = false;
+  }
+};
+$('loopMi').oninput = () => { $('loopMio').textContent = $('loopMi').value; $('status').textContent = `Searches roads within about ${Math.round(scanBox([37.9,0], +$('loopMi').value*MI).half*1000/MI)} mi of the start for a ${$('loopMi').value} mi loop.`; $('status').className = ''; };
+for(const id of ['wC','wE','wH','minL']) $(id).oninput = () => { $(id+'o').textContent = $(id).value; if(roads.length) render(); };
+}
+
+// ---------- pipeline ----------
+function analyze(osm){
+  const nodeInfo = new Map(), signs = [];
+  for(const n of osm.nodes){
+    const c = classifyNode(n.tags || {});
+    if(!c) continue;
+    nodeInfo.set(n.id, c);
+    if(n.tags.hazard && !c.hard) signs.push({ id: n.id, at: [n.lat, n.lon], label: c.label, pen: c.pen });
+  }
+  const nodeSide = new Map();
+  for(const w of osm.side) for(const id of w.nodes){ if(!nodeSide.has(id)) nodeSide.set(id, []); nodeSide.get(id).push({ id: w.id, hw: w.tags.highway }); }
+  const runs = splitAtStops(stitch(osm.roads), nodeInfo);
+  for(const r of runs){
+    r.len = polyLen(toXY(r.pts));
+    Object.assign(r, curvature(r.pts));
+    r.twist = r.curve / (r.len/1000);
+    collectHazards(r, nodeInfo, nodeSide, signs);
+  }
+  return runs;
+}
+globalThis.TF = { tilesFor, loadArea, analyze, score, gpx, googleUrl, planLoop, insertStops, buildLoop, buildOptions, scanBox, googleLoopUrl, loopGpx, along, geocode };
+}
+</script>
+</body>
+</html>
