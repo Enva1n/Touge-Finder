@@ -24,6 +24,27 @@ aside{display:flex;flex-direction:column;border-left:1px solid var(--line);backg
 header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
 h1{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px;color:var(--sign)}
 .sub{color:var(--mute);font-size:13px;margin:0}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.helpbtn{flex:none;width:44px;height:44px;border-radius:50%;background:#2c313b;color:var(--sign);font:700 22px "Barlow Condensed",sans-serif}
+#help{max-width:640px;width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}
+#help::backdrop{background:rgba(5,6,10,.7)}
+#help .hd{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line);z-index:1}
+#help .hd h2{margin:0;font:700 26px/1 "Barlow Condensed",sans-serif;color:var(--sign)}
+#help .hd button{background:#2c313b;color:var(--ink);padding:0 14px}
+#help .bd{padding:4px 18px 22px;font-size:15px}
+#help h3{margin:20px 0 6px;font:700 20px/1.1 "Barlow Condensed",sans-serif;color:var(--sign)}
+#help p{margin:6px 0}
+#help ol,#help ul{margin:6px 0;padding-left:20px}
+#help li{margin:3px 0}
+#help dl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:6px 14px;margin:8px 0}
+#help dt{font-weight:600}
+#help dd{margin:0;color:#c9cfda}
+#help .key{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px 12px;align-items:center;margin:8px 0}
+#help .sw{height:12px;border-radius:6px}
+#help .dotk{width:14px;height:14px;border-radius:50%;border:2px solid #14161b;justify-self:center}
+#help .heat{height:12px;border-radius:6px;background:linear-gradient(90deg,hsl(210,90%,45%),hsl(105,90%,50%),hsl(0,90%,55%))}
+#help .fine{font-size:13px;color:var(--mute)}
+@media(max-width:600px){#help dl{grid-template-columns:100%}#help dd{margin-bottom:6px}}
 .ctl{padding:12px 18px;border-bottom:1px solid var(--line);display:grid;gap:10px}
 button{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:0;cursor:pointer}
 #find{background:var(--sign);color:#14161b}
@@ -101,7 +122,7 @@ input[type=search]{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;bo
 <div id="map"></div>
 <aside>
   <header>
-    <h1>Touge Finder</h1>
+    <div class="hrow"><h1>Touge Finder</h1><button id="helpBtn" class="helpbtn" aria-label="Open guide">?</button></div>
     <p class="sub">Pick a start and a loop distance. It finds the best uninterrupted mountain stretches nearby and builds three drives to choose from.</p>
   </header>
   <div class="ctl">
@@ -127,6 +148,109 @@ input[type=search]{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;bo
   <section id="detail"></section>
   <ul id="list"><li class="empty">No scan yet.</li></ul>
 </aside>
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="hd"><h2 id="helpTitle">How Touge Finder works</h2><button id="helpClose">Close</button></div>
+  <div class="bd">
+    <p>Touge Finder reads real road and terrain data, finds the best uninterrupted mountain stretches near your start, and links them into loop drives you can send to your phone's maps.</p>
+
+    <h3>Quick start</h3>
+    <ol>
+      <li>Set a start: search an address and tap <b>Start</b>, or tap <b>Start on map</b> then the map. With no start set, the map center is used.</li>
+      <li>Optional: add stops (search and tap <b>Stop</b>, <b>Stop on map</b>, or tap a teal vista point dot).</li>
+      <li>Pick a loop distance and tap <b>Find drives</b>.</li>
+      <li>Compare the drive cards, tap one, then send it to Google Maps or save a GPX file.</li>
+    </ol>
+
+    <h3>What happens when you tap Find drives</h3>
+    <ol>
+      <li><b>Scan area:</b> roads inside the dashed box around your start are loaded. The box grows with loop distance, from about 5 to 14 miles out from the start.</li>
+      <li><b>Road filter:</b> paved, public, 2 lanes or fewer, main through roads only (no residential streets, driveways, dirt or gravel).</li>
+      <li><b>Clean stretches:</b> each road is cut at stop signs, traffic signals, railroad crossings and gates. Each piece between them is a stretch, so nothing recommended makes you stop mid run.</li>
+      <li><b>Scoring:</b> every stretch is rated on corners, elevation and hazards (below). Elevation is looked up for the 30 curviest stretches.</li>
+      <li><b>Three drives:</b> loops are built from your start that chain the best stretches and come back, using free routing for the connecting roads.</li>
+    </ol>
+
+    <h3>Drive options</h3>
+    <dl>
+      <dt>Balanced</dt><dd>Best overall score: corners, elevation and clean road together.</dd>
+      <dt>Twistiest</dt><dd>Favors corner density, ignores elevation.</dd>
+      <dt>Big climbs</dt><dd>Favors elevation change and grade, ignores corners.</dd>
+    </dl>
+    <p class="fine">If two options would use the same stretches, the second is rebuilt without its top stretch, or dropped. So you may see only two.</p>
+
+    <h3>The numbers</h3>
+    <dl>
+      <dt>Score (0 to 100)</dt><dd>Relative to the best stretch in this scan, which gets 100. A 70 near Mt Diablo and a 70 in another area are not directly comparable.</dd>
+      <dt>Curve per mile</dt><dd>Feet of road in corners per mile, weighted by tightness: sweepers (about 330 to 575 ft radius) count 1×, medium (200 to 330 ft) 1.3×, tight (100 to 200 ft) 1.6×, hairpins (under 100 ft) 2×. Straights count 0. Higher is twistier.</dd>
+      <dt>Tight corners</dt><dd>Miles of the stretch with a corner radius under about 200 ft.</dd>
+      <dt>Climb</dt><dd>Total feet gained, in the direction the stretch is drawn.</dd>
+      <dt>Max grade</dt><dd>Steepest slope over any ~800 ft section.</dd>
+      <dt>Hazard penalty</dt><dd>How much hazards cut this stretch's score. 0% is clean road.</dd>
+      <dt>Length factor</dt><dd>Stretches under 5 miles score a little lower, since short runs are less worth the drive.</dd>
+      <dt>Total (drive)</dt><dd>Full loop distance, start to start, from the routing service.</dd>
+      <dt>Legal pace</dt><dd>Drive time at normal road speeds. Real time with stops will be longer.</dd>
+      <dt>On touge stretches</dt><dd>Share of the loop spent on scored stretches instead of connecting roads.</dd>
+    </dl>
+
+    <h3>Hazards</h3>
+    <p>Hard stops split roads into stretches: stop signs, traffic signals, railroad crossings, gates and barriers. These soft hazards lower the score:</p>
+    <div class="key">
+      <span class="dotk" style="background:#ff5a5a"></span><span><b>Serious:</b> rough pavement (also a red dashed line), speed bumps, water crossings</span>
+      <span class="dotk" style="background:#ff8a3d"></span><span><b>Moderate:</b> cattle guards, yield signs, narrow or one lane sections</span>
+      <span class="dotk" style="background:#f5c400"></span><span><b>Minor:</b> side roads, driveways, trail and bike crossings, crosswalks, hazard signs (falling rocks, deer)</span>
+    </div>
+    <p class="fine">Hazard data comes from OpenStreetMap volunteers and is incomplete. Potholes, gravel spills and debris are not mapped. Always drive what you see.</p>
+
+    <h3>Map legend</h3>
+    <div class="key">
+      <span class="heat"></span><span>Stretch score, blue (low) to red (high)</span>
+      <span class="sw" style="background:#f5c400"></span><span>Balanced drive</span>
+      <span class="sw" style="background:#3fd0c9"></span><span>Twistiest drive</span>
+      <span class="sw" style="background:#ff8a3d"></span><span>Big climbs drive</span>
+      <span class="dotk" style="background:#f5c400;width:18px;height:18px"></span><span>Your start point</span>
+      <span class="dotk" style="background:#3fd0c9;width:16px;height:16px"></span><span>Your stops</span>
+      <span class="dotk" style="background:#3fd0c9;width:12px;height:12px;opacity:.9"></span><span>Vista points. Tap one to add it as a stop</span>
+      <span class="sw" style="background:repeating-linear-gradient(90deg,#9aa3b2 0 6px,transparent 6px 12px)"></span><span>Scan area</span>
+    </div>
+    <p>On a drive, thick lines are the touge stretches and the thin line is the full loop.</p>
+
+    <h3>Settings</h3>
+    <dl>
+      <dt>Loop distance</dt><dd>Target length, 20 to 150 miles. Loops land roughly within 20% of it. If one runs long, its weakest stretch is dropped. Your stops are never dropped.</dd>
+      <dt>Corners weight</dt><dd>How much corners count in the score. 0 ignores them, 2 doubles them.</dd>
+      <dt>Elevation weight</dt><dd>How much climbing and descending count.</dd>
+      <dt>Hazard penalty</dt><dd>How hard hazards cut the score. 0 ignores hazards, 2 is strict.</dd>
+      <dt>Min length</dt><dd>Stretches shorter than this are hidden and not used in drives.</dd>
+      <dt>Preload map area</dt><dd>Downloads all map data in the current view (up to about 100 × 100 miles) so later searches there skip the download.</dd>
+    </dl>
+
+    <h3>Map styles and Street View</h3>
+    <dl>
+      <dt>Dark</dt><dd>Low glare, routes stand out.</dd>
+      <dt>Street</dt><dd>Standard road map.</dd>
+      <dt>Topo</dt><dd>Terrain contours, best for seeing ridges and climbs.</dd>
+      <dt>Satellite</dt><dd>Imagery with road labels. Check pavement, trees and runoff.</dd>
+      <dt>Vice</dt><dd>Neon night mode with glowing routes.</dd>
+    </dl>
+    <p>Street View: open a stretch and tap Start, Middle or End, or long-press (right-click on a computer) anywhere on the map.</p>
+
+    <h3>Exporting</h3>
+    <dl>
+      <dt>Google Maps</dt><dd>Opens the drive with up to 9 waypoints pinned on the stretches. Connecting roads may differ slightly.</dd>
+      <dt>Apple Maps</dt><dd>Single stretches only, start to end. Check the route it picks.</dd>
+      <dt>GPX file</dt><dd>The exact line plus hazard and stop waypoints, for apps like Calimoto or Kurviger.</dd>
+    </dl>
+
+    <h3>Speed and saved data</h3>
+    <p>The first search in an area downloads map data from free public servers and can take a minute or two. Map data is saved in this browser for 30 days, and elevations are kept, so repeat searches are fast. Phone and computer each keep their own copy.</p>
+
+    <h3>Data sources</h3>
+    <p class="fine">Roads and hazards: OpenStreetMap. Elevation: Open-Meteo (Copernicus terrain). Routing: OSRM. Search: Photon. Map tiles: Esri and OpenTopoMap. All free public services, so they can be slow or briefly unavailable.</p>
+
+    <h3>Drive responsibly</h3>
+    <p class="fine">These are public roads shared with cyclists, hikers, wildlife and residents. Obey speed limits and traffic laws, never cross the center line on blind corners, and save track pace for the track.</p>
+  </div>
+</dialog>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 {
@@ -914,6 +1038,9 @@ function showLoop(o){
 }
 
 $('find').onclick = findDrives;
+$('helpBtn').onclick = () => $('help').showModal();
+$('helpClose').onclick = () => $('help').close();
+$('help').addEventListener('click', e => { if(e.target === $('help')) $('help').close(); });
 $('preload').onclick = async () => {
   const b = map.getBounds(), box = { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
   const n = tilesFor(box).length;
